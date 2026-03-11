@@ -1,0 +1,236 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── COLLEGE ──────────────────────────────────────────────────────────────────
+model College {
+  id        Int      @id @default(autoincrement())
+  name      String
+  location  String
+  state     String
+  type      String   @default("Private") // IIT | NIT | BITS | Central | Private
+  students  Int      @default(0)
+  color     String   @default("#1D4ED8")
+  emoji     String   @default("🎓")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  users     User[]
+}
+
+// ─── USER (base for all roles) ────────────────────────────────────────────────
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  password  String
+  role      Role      @default(STUDENT)
+  collegeId Int?
+  college   College?  @relation(fields: [collegeId], references: [id])
+  avatar    String?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  student       Student?
+  faculty       Faculty?
+  company       Company?
+  notifications Notification[]
+}
+
+enum Role {
+  STUDENT
+  FACULTY
+  COMPANY
+  ADMIN
+}
+
+// ─── STUDENT ──────────────────────────────────────────────────────────────────
+model Student {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rollNo       String   @unique
+  department   String   // CSE | ECE | MECH | CIVIL | EEE etc.
+  year         Int      @default(1)
+  cgpa         Float    @default(0.0)
+  skills       String[]
+  resumeUrl    String?
+  resumeName   String?
+  phone        String?
+  linkedIn     String?
+  github       String?
+  about        String?
+  status       String   @default("Seeking") // Active | Seeking
+
+  applications Application[]
+  certificates Certificate[]
+  skillGaps    SkillGap[]
+  ratings      CompanyRating[]
+  calendarEvents CalendarEvent[]
+}
+
+// ─── FACULTY ──────────────────────────────────────────────────────────────────
+model Faculty {
+  id          Int    @id @default(autoincrement())
+  userId      Int    @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department  String
+  designation String @default("Assistant Professor")
+  phone       String?
+  validations StudentValidation[]
+  feedbacks   MentorFeedback[]
+}
+
+// ─── COMPANY ──────────────────────────────────────────────────────────────────
+model Company {
+  id          Int          @id @default(autoincrement())
+  userId      Int          @unique
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String
+  industry    String
+  location    String
+  logo        String?      // emoji or image URL
+  color       String       @default("#1D4ED8")
+  website     String?
+  verified    Boolean      @default(false)
+  internships Internship[]
+  ratings     CompanyRating[]
+}
+
+// ─── INTERNSHIP ───────────────────────────────────────────────────────────────
+model Internship {
+  id           Int           @id @default(autoincrement())
+  companyId    Int
+  company      Company       @relation(fields: [companyId], references: [id])
+  role         String
+  domain       String        // AI/ML | Software Dev | Data Science | Web Dev | Research
+  mode         String        // Remote | Hybrid | Onsite
+  duration     String        // e.g. "3 months"
+  stipend      String?       // e.g. "₹60,000/mo" or "Certificate Only"
+  type         String        // Paid | Unpaid | Performance
+  openings     Int           @default(1)
+  skills       String[]
+  description  String
+  deadline     DateTime
+  rating       Float         @default(0.0)
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  applications Application[]
+}
+
+// ─── APPLICATION ──────────────────────────────────────────────────────────────
+model Application {
+  id           Int        @id @default(autoincrement())
+  studentId    Int
+  student      Student    @relation(fields: [studentId], references: [id])
+  internshipId Int
+  internship   Internship @relation(fields: [internshipId], references: [id])
+  status       AppStatus  @default(APPLIED)
+  matchScore   Int        @default(0)  // AI match percentage
+  coverLetter  String?
+  appliedAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([studentId, internshipId])
+}
+
+enum AppStatus {
+  APPLIED
+  REVIEW
+  SHORTLISTED
+  REJECTED
+  SELECTED
+}
+
+// ─── CERTIFICATE ──────────────────────────────────────────────────────────────
+model Certificate {
+  id         Int      @id @default(autoincrement())
+  studentId  Int
+  student    Student  @relation(fields: [studentId], references: [id])
+  name       String
+  issuer     String
+  fileUrl    String?
+  verified   Boolean  @default(false)
+  issuedDate DateTime
+  createdAt  DateTime @default(now())
+}
+
+// ─── SKILL GAP ANALYSIS ───────────────────────────────────────────────────────
+model SkillGap {
+  id          Int     @id @default(autoincrement())
+  studentId   Int
+  student     Student @relation(fields: [studentId], references: [id])
+  skill       String
+  currentLevel Int    @default(0)  // 0-100
+  targetLevel  Int    @default(80)
+  domain      String
+  course      String? // Suggested course
+  courseUrl   String?
+}
+
+// ─── COMPANY RATING ───────────────────────────────────────────────────────────
+model CompanyRating {
+  id        Int     @id @default(autoincrement())
+  studentId Int
+  student   Student @relation(fields: [studentId], references: [id])
+  companyId Int
+  company   Company @relation(fields: [companyId], references: [id])
+  rating    Float   // 1-5
+  review    String?
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, companyId])
+}
+
+// ─── NOTIFICATION ─────────────────────────────────────────────────────────────
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  icon      String   @default("📨")
+  bg        String   @default("#EFF6FF")
+  title     String
+  message   String
+  unread    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ─── STUDENT VALIDATION (Faculty validates student internship) ────────────────
+model StudentValidation {
+  id        Int     @id @default(autoincrement())
+  facultyId Int
+  faculty   Faculty @relation(fields: [facultyId], references: [id])
+  studentId Int
+  status    String  @default("PENDING") // PENDING | APPROVED | REJECTED
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+// ─── MENTOR FEEDBACK ──────────────────────────────────────────────────────────
+model MentorFeedback {
+  id        Int     @id @default(autoincrement())
+  facultyId Int
+  faculty   Faculty @relation(fields: [facultyId], references: [id])
+  studentId Int
+  rating    Int     // 1-5
+  feedback  String
+  createdAt DateTime @default(now())
+}
+
+// ─── CALENDAR EVENT ───────────────────────────────────────────────────────────
+model CalendarEvent {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  student   Student  @relation(fields: [studentId], references: [id])
+  title     String
+  type      String   // interview | deadline | workshop | exam
+  date      DateTime
+  color     String   @default("#1D4ED8")
+  createdAt DateTime @default(now())
+}
